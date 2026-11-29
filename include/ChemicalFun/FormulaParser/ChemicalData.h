@@ -1,4 +1,4 @@
-﻿// ChemicalFun is a C++ and Python library
+// ChemicalFun is a C++ and Python library
 // for Chemical Formula Parser and Reactions Generator.
 //
 // Copyright (C) 2018-2022 G.D.Miron, D.Kulik, S.Dmytriieva
@@ -87,7 +87,7 @@ struct ElementValues
     /// Index in Periodical (Mendeleev's) table
     int number = 0;
     /// Default valence number (charge) in compounds
-    int valence = 0;
+    double valence = 0.0;
     /// Atomic (molar) mass, g/atom (g/mole)
     double atomic_mass = 0;
     /// Atomic entropy S0 at standard state, J/mole/K
@@ -105,10 +105,10 @@ struct ElementValues
 struct FormulaValues
 {
     ElementKey key;
-    int   valence;
+    double valence;
     double  stoich_coef;
 
-    FormulaValues(const ElementKey& akey, double astoich_coef, int avalence):
+    FormulaValues(const ElementKey& akey, double astoich_coef, double avalence):
         key(akey), valence(avalence), stoich_coef(astoich_coef)
     {}
 
@@ -209,7 +209,7 @@ public:
     /// The constructor with default elements list.
     explicit DBElements();
 
-    static int defaultValence(const std::string& symbol);
+    static double defaultValence(const std::string& symbol);
 
     /// List of elements collected from the list of formulas.
     static ElementsKeys formulasElements(const std::vector<std::string>& formulalist);

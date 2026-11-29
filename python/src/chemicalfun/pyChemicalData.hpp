@@ -60,7 +60,7 @@ void exportChemicalData(py::module& m)
         ;
 
     py::class_<FormulaValues>(m, "FormulaValues")
-        .def(py::init<const ElementKey&, double, int>())
+        .def(py::init<const ElementKey&, double, double>())
         .def_readonly("key", &FormulaValues::key)
         .def_readonly("valence", &FormulaValues::valence)
         .def_readonly("stoich_coef", &FormulaValues::stoich_coef)

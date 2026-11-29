@@ -388,8 +388,67 @@ TEST(FormulaParser, ParserError)
     EXPECT_THROW( formparser.parse( "FeS|0 S|-2|" ) , std::exception );
     EXPECT_THROW( formparser.parse( "K(K3.2Mg1.7Al16Si24.3O69.5(OH)13.8" ) , std::exception );
     EXPECT_THROW( formparser.parse( "Aoooooooool(OH)2+" ) , std::exception );
-    EXPECT_THROW( formparser.parse( "FeS|1234|S|-2|" ) , std::exception );
-    EXPECT_THROW( formparser.parse( "FeS|1.2|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS||S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|+|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|-|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|.|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|1.2.3|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|1.2a|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|1.5e2|S|-2|" ) , std::exception );
+    EXPECT_THROW( formparser.parse( "FeS|1.5" ) , std::exception );
+}
+
+TEST(FormulaParser, FractionalValence)
+{
+    ChemicalFun::ChemicalFormulaParser formparser;
+
+    auto icterms = formparser.parse("Goet|1.5|OH0.5@");
+    EXPECT_EQ(icterms.size(), 4);
+    auto ic_itr = icterms.begin();
+    EXPECT_EQ(ic_itr->to_string(), "Goet:1.5:1");
+    EXPECT_EQ((++ic_itr)->to_string(), "H:*:0.5");
+    EXPECT_EQ((++ic_itr)->to_string(), "O:*:1");
+    EXPECT_EQ((++ic_itr)->to_string(), "Zz:0:0");
+
+    icterms = formparser.parse("Goet|+1.5|OH0.5@");
+    EXPECT_DOUBLE_EQ(icterms.begin()->valence(), 1.5);
+
+    icterms = formparser.parse("Goet|+0.5|OH-0.5");
+    ic_itr = icterms.begin();
+    EXPECT_DOUBLE_EQ(ic_itr->valence(), 0.5);
+    EXPECT_EQ((++ic_itr)->name(), "H");
+    EXPECT_EQ((++ic_itr)->name(), "O");
+    EXPECT_DOUBLE_EQ((++ic_itr)->stoich_coef(), -0.5);
+
+    icterms = formparser.parse("Goet|-0.5|H0.5@");
+    EXPECT_EQ(icterms.begin()->to_string(), "Goet:-0.5:1");
+
+    icterms = formparser.parse("Goet|.5|OH-0.5");
+    EXPECT_EQ(icterms.begin()->to_string(), "Goet:0.5:1");
+
+    icterms = formparser.parse("Goet|-.5|H0.5@");
+    EXPECT_EQ(icterms.begin()->to_string(), "Goet:-0.5:1");
+
+    icterms = formparser.parse("Goet|+1.|O-");
+    EXPECT_EQ(icterms.begin()->to_string(), "Goet:1:1");
+
+    icterms = formparser.parse("Fe|3.|2O3");
+    EXPECT_EQ(icterms.begin()->to_string(), "Fe:3:2");
+
+    icterms = formparser.parse("Fe|0|2O3");
+    EXPECT_FALSE(icterms.begin()->default_valence());
+    EXPECT_EQ(icterms.begin()->to_string(), "Fe:0:2");
+
+    // Equivalent real valences merge, distinct real valences stay separate
+    icterms = formparser.parse("Goet|1.5|Goet|+1.50|O2H@");
+    EXPECT_EQ(icterms.size(), 4);
+    EXPECT_EQ(icterms.begin()->to_string(), "Goet:1.5:2");
+
+    icterms = formparser.parse("Goet|1.5|Goet|0.5|O2H2@");
+    EXPECT_EQ(icterms.size(), 5);
+    ic_itr = icterms.begin();
+    EXPECT_EQ(ic_itr->to_string(), "Goet:0.5:1");
+    EXPECT_EQ((++ic_itr)->to_string(), "Goet:1.5:1");
 }
 
 TEST(MoietyParser, Parser)

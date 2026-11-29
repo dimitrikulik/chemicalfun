@@ -16,6 +16,8 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+#include <cmath>
+#include <cstdlib>
 #include <sstream>
 #include <iomanip>
 #include <iterator>
@@ -27,17 +29,30 @@ namespace ChemicalFun {
 static const int MAXICNAME = 10;
 static const char* NOISOTOPE_CLASS  ="n";
 static const char* CHARGE_CLASS_S   ="z";
-static const short SHORT_EMPTY_  = -32768;
+static constexpr double UNDEFINED_VALENCE = -32768.0;
 static const char* CHARGE_TOK    ="+-@";
 
-bool is_undefined_valence(int valence)
+bool is_undefined_valence(double valence)
 {
-    return valence == SHORT_EMPTY_;
+    return std::fabs(valence - UNDEFINED_VALENCE) <= 1e-9;
+}
+
+std::string valence_to_string(double valence)
+{
+    constexpr double kIntTol = 1e-12;
+    const double rounded = std::round(valence);
+    if (std::fabs(valence - rounded) <= kIntTol &&
+        std::fabs(rounded) < 1e15) {
+        return std::to_string(static_cast<long long>(rounded));
+    }
+    std::ostringstream ss;
+    ss << std::setprecision(15) << valence;
+    return ss.str();
 }
 
 bool ElementsTerm::default_valence() const
 {
-    return element_valence == SHORT_EMPTY_;
+    return is_undefined_valence(element_valence);
 }
 
 bool ElementsTerm::is_charge() const
@@ -89,7 +104,7 @@ std::ostream &operator<<(std::ostream &os, const ElementsTerm &term_data)
     if( !term_data.no_isotope() ) {
         os << '/' << term_data.str_isotope() << '/';
     }
-    os << ":" << (  term_data.default_valence() ? "*" : std::to_string(term_data.valence()) )
+    os << ":" << (  term_data.default_valence() ? "*" : valence_to_string(term_data.valence()) )
        << ":" << std::setprecision(15) << term_data.stoich_coef();
     return os;
 }
@@ -158,9 +173,14 @@ int ChemicalFormulaParser::term_compare(const ElementsTerm& term,
 {
     if( term.name() < new_term.name() ) return(-1);
     if( term.name() > new_term.name() ) return(1);
-    if( term.valence() < new_term.valence() ) return(-1);
-    if( term.valence() > new_term.valence() ) return(1);
-    return(0);
+    const bool aDefault = term.default_valence();
+    const bool bDefault = new_term.default_valence();
+    if( aDefault && bDefault ) return(0);
+    if( aDefault ) return(-1);
+    if( bDefault ) return(1);
+    constexpr double kValTol = 1e-9;
+    if( std::fabs(term.valence() - new_term.valence()) <= kValTol ) return(0);
+    return (term.valence() < new_term.valence()) ? -1 : 1;
 }
 
 // add component to sorted list
@@ -221,7 +241,7 @@ void ChemicalFormulaParser::add_charge(std::list<ElementsTerm>& terms_list)
         break;
     default:            break;
     }
-    add_element( terms_list, ElementsTerm{CHARGE_NAME, CHARGE_CLASS_S, 0, aZ} );
+    add_element( terms_list, ElementsTerm{CHARGE_NAME, CHARGE_CLASS_S, 0.0, aZ} );
 }
 
 //get <fterm>  ::= <icterm> | <icterm><icterm>
@@ -299,7 +319,7 @@ void ChemicalFormulaParser::scan_element(std::list<ElementsTerm>& terms_list, st
     {
         std::string isotop = std::string(NOISOTOPE_CLASS);
         std::string el_name = "";
-        int val = SHORT_EMPTY_;
+        double val = UNDEFINED_VALENCE;
 
         scan_isotope( isotop, parsed_string);
         scan_symbol( el_name, parsed_string);
@@ -310,9 +330,11 @@ void ChemicalFormulaParser::scan_element(std::list<ElementsTerm>& terms_list, st
     }
 }
 
-// get <valence>   ::= |-<integer>| \ |+<integer>| \ |<integer>|
-//  <integer>    ::= <num>
-void ChemicalFormulaParser::scan_valence(int& valence, std::string& parsed_string)
+// get <valence>   ::= |-<real>| \ |+<real>| \ |<real>|
+//  <real>    ::= <num>.<num> | <num>. | .<num> | <num>
+//  <num>     ::= <digit> | <num><digit>
+//  <digit>   ::= 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+void ChemicalFormulaParser::scan_valence(double& valence, std::string& parsed_string)
 {
     xblanc(parsed_string);
     if( parsed_string.empty() ) {
@@ -325,11 +347,35 @@ void ChemicalFormulaParser::scan_valence(int& valence, std::string& parsed_strin
     parsed_string = parsed_string.substr(1);
     funErrorIf(parsed_string.empty() ,"Valence", "Term valence scan error", __LINE__, __FILE__ );
     size_t ti = parsed_string.find_first_of(B_VALENT);
-    funErrorIf(ti >= 3 || ti==std::string::npos, "Valence", "Term valence scan error", __LINE__, __FILE__ );
+    funErrorIf(ti == 0 || ti==std::string::npos || ti > 32, "Valence", "Term valence scan error", __LINE__, __FILE__ );
 
-    if( !sscanf( parsed_string.c_str(), " %d", &valence )) {
-        funError("Valence", "Integer number scan error", __LINE__, __FILE__ );
+    std::string token = parsed_string.substr(0, ti);
+    size_t pos = 0;
+    if( token[pos] == '+' || token[pos] == '-' ) {
+        ++pos;
     }
+    bool hasDigit = false;
+    bool hasDot = false;
+    for( ; pos < token.size(); ++pos ) {
+        const unsigned char ch = static_cast<unsigned char>(token[pos]);
+        if( ch >= '0' && ch <= '9' ) {
+            hasDigit = true;
+        }
+        else if( ch == '.' && !hasDot ) {
+            hasDot = true;
+        }
+        else {
+            funError("Valence", "Term valence scan error", __LINE__, __FILE__ );
+        }
+    }
+    funErrorIf(!hasDigit, "Valence", "Term valence scan error", __LINE__, __FILE__ );
+
+    char* endptr = nullptr;
+    double parsed = std::strtod(token.c_str(), &endptr);
+    funErrorIf(endptr != token.c_str() + token.size() || !std::isfinite(parsed),
+               "Valence", "Real valence number scan error", __LINE__, __FILE__ );
+
+    valence = parsed;
     parsed_string = parsed_string.substr(ti+1);
 }
 

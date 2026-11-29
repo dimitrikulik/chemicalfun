@@ -28,7 +28,8 @@ const int ELEMENT_CLASS = 0;
 const int ISOTOPE_CLASS = 1;
 const int CHARGE_CLASS = 4;
 const std::string CHARGE_NAME = "Zz";
-bool is_undefined_valence(int valence);
+bool is_undefined_valence(double valence);
+std::string valence_to_string(double valence);
 
 /// Description of parsed element
 class ElementsTerm final
@@ -37,7 +38,7 @@ public:
     /// Construct a ElementsTerm instance with given parameters.
     ElementsTerm(const std::string& aname,
                  const std::string& aisotope,
-                 int avalence,
+                 double avalence,
                  double astoich_coef):
         element_name(aname),
         element_isotope(aisotope),
@@ -51,7 +52,7 @@ public:
     const std::string& str_isotope() const {
         return  element_isotope;
     }
-    int valence() const {
+    double valence() const {
         return  element_valence;
     }
     double stoich_coef() const {
@@ -70,7 +71,7 @@ public:
 protected:
     std::string element_name;
     std::string element_isotope;
-    int element_valence;
+    double element_valence;
     double element_stoich_coef;
 
     friend class ChemicalFormulaParser;
@@ -139,7 +140,7 @@ protected:
     void scan_charge();
     void scan_formula(std::list<ElementsTerm>& terms_list, std::string& start_pos, char end_simb);
     void scan_element(std::list<ElementsTerm>& terms_list, std::string& parsed_string);
-    void scan_valence(int& valence, std::string& parsed_string);
+    void scan_valence(double& valence, std::string& parsed_string);
     void scan_isotope(std::string& isotop, std::string& parsed_string);
     void scan_symbol(std::string& icname, std::string& parsed_string);
 };

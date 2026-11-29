@@ -798,3 +798,41 @@ TEST(ChemicalFormula, FormulaTokenOxa)
     EXPECT_EQ(properties2.formula, "Am|3|(Oxa)3-3");
 }
 
+TEST(ChemicalFormula, FractionalValenceGoethite)
+{
+    ChemicalFun::FormulaToken token("Goet|1.5|OH0.5@");
+    auto els_list = token.parsed_list();
+    EXPECT_EQ(els_list.size(), 4);
+    EXPECT_EQ(els_list[0], "{\"key\":{\"symbol\":\"Goet\"},\"stoich_coef\":1.0,\"valence\":1.5}");
+    EXPECT_EQ(els_list[1], "{\"key\":{\"symbol\":\"H\"},\"stoich_coef\":0.5,\"valence\":1}");
+    EXPECT_EQ(els_list[2], "{\"key\":{\"symbol\":\"O\"},\"stoich_coef\":1.0,\"valence\":-2}");
+    EXPECT_EQ(els_list[3], "{\"key\":{\"class_\":4,\"symbol\":\"Zz\"},\"stoich_coef\":0.0,\"valence\":0}");
+    EXPECT_DOUBLE_EQ(token.charge(), 0.0);
+    EXPECT_NO_THROW(token.testChargeImbalance());
+
+    ChemicalFun::FormulaToken token_with_val("Goet|1.5|OH0.5@", true);
+    auto els_val = token_with_val.parsed_list();
+    EXPECT_EQ(els_val[0], "{\"key\":{\"symbol\":\"Goet(1.5)\"},\"stoich_coef\":1.0,\"valence\":1.5}");
+    EXPECT_DOUBLE_EQ(token_with_val.charge(), 0.0);
+
+    ChemicalFun::FormulaToken charged("Goet|+0.5|OH-0.5");
+    EXPECT_DOUBLE_EQ(charged.charge(), -0.5);
+    EXPECT_NO_THROW(charged.testChargeImbalance());
+
+    ChemicalFun::DBElements all_elements;
+    ElementValues goet_vals;
+    goet_vals.name = "Goet";
+    goet_vals.valence = 1.5;
+    goet_vals.atomic_mass = 55.845;
+    goet_vals.entropy = 27.3;
+    all_elements.addElement(ElementKey("Goet", 0, 0), goet_vals);
+
+    auto props = charged.properties(all_elements.elements(), false);
+    EXPECT_DOUBLE_EQ(props.charge, -0.5);
+    EXPECT_NEAR(props.atomic_mass, 55.845 + 15.9994 + 1.00794, 1e-3);
+
+    ElementValues roundtrip;
+    roundtrip.from_json_string(goet_vals.to_json_string());
+    EXPECT_DOUBLE_EQ(roundtrip.valence, 1.5);
+}
+

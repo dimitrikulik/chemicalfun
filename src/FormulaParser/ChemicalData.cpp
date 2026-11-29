@@ -23,12 +23,23 @@
 // We don't need to include the strings
 #include "ElementsDB.h"
 #endif
+#include <cmath>
 #include <nlohmann/json.hpp>
 using json = nlohmann::json;
 
 namespace ChemicalFun {
 
-static const std::map<std::string, int> map_elements_valences = {
+static json valence_to_json(double v)
+{
+    constexpr double kIntTol = 1e-12;
+    const double rounded = std::round(v);
+    if (std::fabs(v - rounded) <= kIntTol && std::fabs(rounded) < 1e15) {
+        return static_cast<long long>(std::llround(rounded));
+    }
+    return v;
+}
+
+static const std::map<std::string, double> map_elements_valences = {
     {"Ac",	3},
     {"Ag",	1},
     {"Al",	3},
@@ -186,7 +197,7 @@ static json element_values_to(const ElementValues& values)
     object["recid"] = values.recid;
     object["name"] = values.name;
     object["number"] = values.number;
-    object["valence"] = values.valence;
+    object["valence"] = valence_to_json(values.valence);
     object["atomic_mass"] = values.atomic_mass;
     object["entropy"] = values.entropy;
     object["heat_capacity"] = values.heat_capacity;
@@ -207,7 +218,7 @@ static ElementValues element_values_from(const json& val_object)
         data.number = val_object["number"].get<int>();
     }
     if (val_object.contains("valence")) {
-        data.valence = val_object["valence"].get<int>();
+        data.valence = val_object["valence"].get<double>();
     }
     if (val_object.contains("atomic_mass")) {
         data.atomic_mass = val_object["atomic_mass"].get<double>();
@@ -229,7 +240,7 @@ static json formula_key_to(const FormulaValues& key)
 {
     auto object = json::object();
     object["key"] = element_key_to(key.key);
-    object["valence"] =  key.valence;
+    object["valence"] =  valence_to_json(key.valence);
     object["stoich_coef"] = key.stoich_coef;
     return object;
 }
@@ -347,7 +358,7 @@ void FormulaToken::unpack(std::list<ElementsTerm>& parsed_data)
             }
         }
         if(elements_keys_with_valences ) {
-          element_symbol += "("+std::to_string(el_data.element_valence)+")";
+          element_symbol += "("+valence_to_string(el_data.element_valence)+")";
         }
         ElementKey key(element_symbol, el_data.class_(), el_data.isotope());
         extracted_data.push_back( FormulaValues( key, el_data.stoich_coef(), el_data.valence() ));
@@ -459,7 +470,7 @@ FormulaProperties FormulaToken::properties(const ElementsData& dbelements, bool 
 {
     FormulaProperties propert;
     double Sc, aZ=0.0, Zzval=0.0;
-    int valence;
+    double valence;
     propert.formula = current_formula;
     propert.charge = propert.atomic_mass = 0.0;
     propert.elemental_entropy = propert.atoms_formula_unit = 0.0;
@@ -780,13 +791,13 @@ DBElements::DBElements()
 }
 
 
-int DBElements::defaultValence(const std::string& symbol)
+double DBElements::defaultValence(const std::string& symbol)
 {
     auto itv = map_elements_valences.find(symbol);
     if (itv != map_elements_valences.end())
         return itv->second;
     else
-        return 0;
+        return 0.0;
 }
 
 void DBElements::addElement(const ElementKey& elkey, const ElementValues& elvalue)
