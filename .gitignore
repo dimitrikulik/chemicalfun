@@ -6,8 +6,8 @@ extern
 *.pro.user
 *.pro.user.*
 *.pro.autosave
+.vscode
 .cache/
-.vscode/
 examples/.ipynb_checkpoints
 environment.yml
 
